@@ -171,15 +171,18 @@ namespace NoShut
         }
 
         // 锁定时的电源策略：电源键=不操作、合盖=不操作、不休眠
+        // 说明：改的是「当前用户当前电源方案」，多数机器普通权限即可写入，失败也不影响锁定
         public static void ApplyPowerPolicy(bool lockMode)
         {
-            if (!IsAdmin) return;
             if (lockMode)
             {
-                Run("powercfg", "/setacvalueindex SCHEME_CURRENT " + SUB_BUTTONS + " PBUTTONACTION 0");
-                Run("powercfg", "/setdcvalueindex SCHEME_CURRENT " + SUB_BUTTONS + " PBUTTONACTION 0");
-                Run("powercfg", "/setacvalueindex SCHEME_CURRENT " + SUB_BUTTONS + " LIDACTION 0");
-                Run("powercfg", "/setdcvalueindex SCHEME_CURRENT " + SUB_BUTTONS + " LIDACTION 0");
+                if (Cfg.BlockPowerButton)
+                {
+                    Run("powercfg", "/setacvalueindex SCHEME_CURRENT " + SUB_BUTTONS + " PBUTTONACTION 0");
+                    Run("powercfg", "/setdcvalueindex SCHEME_CURRENT " + SUB_BUTTONS + " PBUTTONACTION 0");
+                    Run("powercfg", "/setacvalueindex SCHEME_CURRENT " + SUB_BUTTONS + " LIDACTION 0");
+                    Run("powercfg", "/setdcvalueindex SCHEME_CURRENT " + SUB_BUTTONS + " LIDACTION 0");
+                }
                 Run("powercfg", "/setacvalueindex SCHEME_CURRENT " + SUB_SLEEP + " STANDBYIDLE 0");
                 Run("powercfg", "/setdcvalueindex SCHEME_CURRENT " + SUB_SLEEP + " STANDBYIDLE 0");
                 Run("powercfg", "/setacvalueindex SCHEME_CURRENT " + SUB_SLEEP + " HIBERNATEIDLE 0");
@@ -199,12 +202,18 @@ namespace NoShut
         }
 
         // 隐藏开始菜单的「关机 / 重启 / 睡眠」
+        // Win10/11 把 Policies 键设成普通用户不可写，所以这条基本要管理员权限
         public static void ShutdownMenu(bool hide)
         {
-            if (!IsAdmin) return;
+            WriteNoClose(Registry.CurrentUser, hide);
+            if (IsAdmin) WriteNoClose(Registry.LocalMachine, hide);
+        }
+
+        static void WriteNoClose(RegistryKey root, bool hide)
+        {
             try
             {
-                using (RegistryKey k = Registry.LocalMachine.CreateSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer"))
+                using (RegistryKey k = root.CreateSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer"))
                 {
                     if (k == null) return;
                     if (hide) k.SetValue("NoClose", 1, RegistryValueKind.DWord);
@@ -370,7 +379,8 @@ namespace NoShut
 
         protected override void WndProc(ref Message m)
         {
-            if (m.Msg == 0x0010) return; // WM_CLOSE 直接忽略
+            if (m.Msg == 0x0010) return;              // WM_CLOSE 直接忽略
+            if (m.Msg == 0x0011) { m.Result = IntPtr.Zero; return; } // WM_QUERYENDSESSION：拒绝关机/重启
             base.WndProc(ref m);
         }
 
@@ -614,7 +624,7 @@ namespace NoShut
                 e.SuppressKeyPress = true;
             };
 
-            pwr.Text = "禁用电源键 / 合盖休眠（需管理员）"; pwr.SetBounds(20, 84, 380, 24);
+            pwr.Text = "禁用电源键 / 合盖休眠"; pwr.SetBounds(20, 84, 380, 24);
             pwr.Checked = Cfg.BlockPowerButton;
             hide.Text = "隐藏开始菜单的关机 / 重启（需管理员）"; hide.SetBounds(20, 110, 380, 24);
             hide.Checked = Cfg.HideShutdownMenu;
