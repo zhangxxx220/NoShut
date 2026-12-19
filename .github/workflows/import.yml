@@ -26,8 +26,9 @@ jobs:
       - name: Apply
         run: |
           rsync -a --exclude='.git' /tmp/payload/ ./
-          rm -f NoShut.exe config.ini
-          rm -f .github/workflows/import.yml
+          rm -f NoShut.exe config.ini README.md.bak
+          rm -rf .github/workflows
+          ls -la
 
       - name: Commit
         run: |
