@@ -1,0 +1,8 @@
+bin/
+obj/
+dist/
+*.exe
+*.zip
+*.user
+.vs/
+config.ini
